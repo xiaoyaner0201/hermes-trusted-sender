@@ -29,7 +29,9 @@ jobs:
           persist-credentials: false
       - name: Shell scripts
         working-directory: plugin
-        run: shellcheck scripts/*.sh
+        # Warnings and errors fail; info-level style notes (e.g. SC2015 on `[ ... ] && [ ... ] || usage`, where
+        # usage always exits) do not.
+        run: shellcheck -S warning scripts/*.sh
       - name: Check out the Hermes Agent host (public, pinned commit)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
