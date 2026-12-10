@@ -1,0 +1,51 @@
+name: check
+# Required check for pull requests: the main branch ruleset requires the `check` job (GitHub Actions).
+# The full suite runs inside the Hermes host commit measured in REPORT.md; scripts/run-tests.sh copies
+# the tests in, runs the host's canonical runner and leaves the host checkout clean.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+env:
+  # A core revision listed under "Measured verification" in REPORT.md.
+  HERMES_HOST_SHA: ca069e12239a2c8d13887ac9f983557d00bdcfd2
+jobs:
+  check:
+    name: check
+    # ubuntu-24.04, not ubuntu-latest: the moving label jumped to 26.04 (uutils coreutils, missing
+    # setup-python builds). Bump deliberately.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: plugin
+          persist-credentials: false
+      - name: Shell scripts
+        working-directory: plugin
+        run: shellcheck scripts/*.sh
+      - name: Check out the Hermes Agent host (public, pinned commit)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NousResearch/hermes-agent
+          ref: ${{ env.HERMES_HOST_SHA }}
+          path: hermes-host
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Host environment from the host lockfile
+        working-directory: hermes-host
+        run: uv sync --frozen --python 3.14 --extra messaging --group dev
+      - name: Fatal-error lint
+        working-directory: plugin
+        run: uvx ruff@0.15.10 check --select E9,F63,F7,F82 .
+      - name: Full suite inside the host (unit, skeleton, attribution, turn context, integration, e2e)
+        working-directory: plugin
+        run: scripts/run-tests.sh --hermes-root "$GITHUB_WORKSPACE/hermes-host"
